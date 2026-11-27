@@ -10,7 +10,8 @@ endif()
 
 find_package(raylib REQUIRED)
 
-set(ASSET "${CMAKE_CURRENT_SOURCE_DIR}/assets/chess_sheet.png")
+# ---- Embed the piece sheet PNG as an object file ----
+set(ASSET     "${CMAKE_CURRENT_SOURCE_DIR}/assets/chess_sheet.png")
 set(ASSET_OBJ "${CMAKE_CURRENT_BINARY_DIR}/chess_sheet.o")
 
 add_custom_command(
@@ -27,27 +28,43 @@ set_source_files_properties("${ASSET_OBJ}" PROPERTIES
     GENERATED TRUE
 )
 
-add_executable(chess WIN32
+# ---- GUI executable (no WIN32 keyword, so we control -mwindows ourselves) ----
+add_executable(chess
     renderer.c
     engine.c
-    "${ASSET_OBJ}"          # must be listed here
-)
-target_compile_options(chess PRIVATE
-    -Os
-    -ffunction-sections -fdata-sections
-    -fno-asynchronous-unwind-tables -fno-unwind-tables
-    -flto
+    uci.c
+    "${ASSET_OBJ}"
 )
 
-target_link_options(chess PRIVATE
-    -Wl,--gc-sections
-    -flto
-    -s                      # strip symbols
-    -static                 # no MinGW DLLs;
-)
 target_include_directories(chess PRIVATE "C:/raylib/w64devkit/include")
+
 target_link_libraries(chess PRIVATE
     "C:/raylib/w64devkit/lib/libraylib.a"
     winmm
     gdi32
 )
+
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    # Debug: console attached, symbols kept, no LTO -> printf/stderr visible
+    target_compile_options(chess PRIVATE -O0 -g)
+else()
+    # Release: small, no console window
+    target_compile_options(chess PRIVATE
+        -Os
+        -ffunction-sections -fdata-sections
+        -fno-asynchronous-unwind-tables -fno-unwind-tables
+        -flto
+    )
+    target_link_options(chess PRIVATE
+        -mwindows
+        -Wl,--gc-sections
+        -flto
+        -s                  # strip symbols
+        -static             # no MinGW DLLs
+    )
+endif()
+
+# In Debug we still want a static exe so it runs anywhere
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_link_options(chess PRIVATE -static)
+endif()

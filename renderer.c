@@ -1,6 +1,8 @@
 #include <raylib.h>
+#include <stdio.h>
 #include "engine.h"
 #include "themes.h"
+#include "uci.h"
 
 #define ANIM_TIME 0.20 // in seconds
 

@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// debug move entry
+#define MOVE_DBG 1
+
 #define COLOR_BIT   0b1000
 #define TYPE_MASK   0b0111
 #define BLACK_COLOR 0b1000
@@ -14,6 +17,8 @@
 #define SQ(f, r)    ((r) * 8 + (f))
 #define FILE_OF(s)  ((s) % 8)
 #define RANK_OF(s)  ((s) / 8)
+
+#define MAX_PLY 2048
 
 /*
  * How are we representing the Pieces?
@@ -112,5 +117,9 @@ void make_move(Move move);
 GameStatus game_status(uint8_t color);
 extern const uint8_t promo_types[4];
 bool is_promotion_move(int from, int to);
+
+typedef struct { Move move; uint8_t promo; } MoveEntry;   // promo = 0 or piece type
+extern MoveEntry history[MAX_PLY];
+extern int ply;
 
 #endif

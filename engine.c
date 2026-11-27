@@ -1,8 +1,12 @@
 #include "engine.h"
+#include "uci.h"
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 const uint8_t promo_types[4] = { W_QUEEN, W_ROOK, W_BISHOP, W_KNIGHT };
+MoveEntry history[MAX_PLY];
+int ply = 0;
 
 GameState game = {
     .board = {
@@ -303,11 +307,34 @@ GameStatus game_status(uint8_t color) {
 }
 
 void make_move(Move move) {
-    uint8_t piece = game.board[move.from];
+    uint8_t piece = game.board[move.from]; // piece on "from" square.
     bool is_pawn = TYPE_OF(piece) == W_PAWN;
     bool is_king = TYPE_OF(piece) == W_KING;
     int from_f = FILE_OF(move.from), from_r = RANK_OF(move.from);
     int to_f   = FILE_OF(move.to),   to_r   = RANK_OF(move.to);
+
+
+    /************************************************************************************
+     * Add entry to move history:                                                       *
+     *                                                                                  *
+     * A neat lil pseudocode in case I forget how this works.                           *
+     * If (piece on `from` square is pawn && `to` square isnt pawn ie: promotion){      *
+     *      history[ply].promo = promotion piece                                        *
+     * } else {                                                                         *
+     *      history[ply].promo = 0 // no promo lol.                                     *
+     * }                                                                                *
+     ***********************************************************************************/
+
+    if (ply < MAX_PLY){
+        MoveEntry entry = {
+            .move = move,
+            .promo = (is_pawn && TYPE_OF(move.piece) != W_PAWN ? TYPE_OF(move.piece) : 0),
+        };
+        history[ply++] = entry;
+        char out[6];
+        move_to_uci(entry, out);
+        if (MOVE_DBG) printf("%s\n", out);
+    }
 
     // castling: move rook
     if (is_king && abs(to_f - from_f) == 2) {
