@@ -66,6 +66,9 @@ typedef enum {
     PLAYING,
     CHECKMATE,
     STALEMATE,
+    DRAW_FIFTY,
+    DRAW_THREEFOLD,
+    DRAW_MATERIAL,
 } GameStatus;
 
 typedef enum {
@@ -80,6 +83,7 @@ typedef struct {
     int        king[2];
     int        enpassant;
     uint8_t    castling;
+    int        halfmove;      // plies since last pawn move or capture
     Side       turn;
     bool       in_check;
     GameStatus status;
