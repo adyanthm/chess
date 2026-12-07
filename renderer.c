@@ -1,8 +1,6 @@
 #include <raylib.h>
-#include <stdio.h>
 #include "engine.h"
 #include "themes.h"
-#include "uci.h"
 
 #define ANIM_TIME 0.20 // in seconds
 
@@ -286,6 +284,12 @@ static void draw_status(void) {
         msg = white_turn ? "Checkmate - Black wins" : "Checkmate - White wins";
     else if (game.status == STALEMATE)
         msg = "Stalemate - draw";
+    else if (game.status == DRAW_FIFTY)
+        msg = "Draw - fifty move rule";
+    else if (game.status == DRAW_MATERIAL)
+        msg = "Draw - insufficient material";
+    else if (game.status == DRAW_THREEFOLD)
+        msg = "Draw - threefold repetition";
     else if (game.in_check)
         msg = white_turn ? "White is in check" : "Black is in check";
     else

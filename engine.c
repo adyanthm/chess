@@ -1,8 +1,10 @@
 #include "engine.h"
 #include "uci.h"
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 const uint8_t promo_types[4] = { W_QUEEN, W_ROOK, W_BISHOP, W_KNIGHT };
 MoveEntry history[MAX_PLY];
@@ -26,6 +28,49 @@ GameState game = {
     .in_check  = false,
     .status    = PLAYING,
 };
+
+typedef struct {
+    uint8_t board[64];
+    uint8_t castling;
+    int     enpassant;
+    Side    turn;
+} Position;
+
+static Position pos_history[MAX_PLY + 1]; // pos_history[i] = position after `i` plies.
+
+static int effective_ep(void) {
+    if (game.enpassant < 0) return -1;
+    int f = FILE_OF(game.enpassant), r = RANK_OF(game.enpassant);
+    bool white = (game.turn == SIDE_WHITE);
+    uint8_t pawn = white ? W_PAWN : B_PAWN;
+    int pr = white ? r + 1 : r - 1;      // rank the capturing pawn stands on
+    for (int df = -1; df <= 1; df += 2)
+        if (in_bounds(f + df, pr) && game.board[SQ(f + df, pr)] == pawn)
+            return game.enpassant;
+    return -1;
+}
+
+static void record_position(int id){
+    if (id > MAX_PLY) return;
+    Position *p = &pos_history[id];
+    memcpy(p->board, game.board, 64);
+    p->castling = game.castling;
+    p->enpassant = effective_ep();
+    p->turn = game.turn;
+}
+
+static bool same_position(const Position *a, const Position *b){
+    return  a->turn == b->turn && a->castling == b->castling &&
+            a->enpassant == b->enpassant && memcmp(a->board, b->board, 64) == 0;
+}
+
+static bool is_threefold(void){
+    int count = 1;
+    for (int i = ply - 2; i >= 0 && i >= ply - game.halfmove; i -= 2)
+        if (same_position(&pos_history[i], &pos_history[ply]) && ++count >= 3) 
+            return true;
+    return false;
+}
 
 static const int knight_deltas[8][2] = {
     {-1, -2}, {-1,  2},
@@ -294,6 +339,25 @@ static bool has_legal_move(uint8_t color) {
     return false;
 }
 
+static bool insufficient_material(void){
+    int knights = 0, light_b = 0, dark_b = 0;
+    for (int sq = 0; sq < 64; sq++){
+        uint8_t piece = game.board[sq];
+        if (piece == EMPTY) continue;
+        switch (TYPE_OF(piece)) {
+            case W_KING: break;
+            case W_KNIGHT: knights++; break;
+            case W_BISHOP:
+                if ((FILE_OF(sq) + RANK_OF(sq)) % 2 == 0) light_b++;
+                else dark_b++; break;
+            default: return false; // pawn / rook / queen
+        }
+    }
+    int minor_pieces = knights + light_b + dark_b;
+    if (minor_pieces <= 1) return true;
+    return knights == 0 && (light_b == 0 || dark_b == 0);
+}
+
 GameStatus game_status(uint8_t color) {
     bool check = is_check(color);
     bool legal_moves = has_legal_move(color);
@@ -307,12 +371,16 @@ GameStatus game_status(uint8_t color) {
 }
 
 void make_move(Move move) {
+    if (ply == 0) record_position(0);
+
     uint8_t piece = game.board[move.from]; // piece on "from" square.
     bool is_pawn = TYPE_OF(piece) == W_PAWN;
     bool is_king = TYPE_OF(piece) == W_KING;
     int from_f = FILE_OF(move.from), from_r = RANK_OF(move.from);
     int to_f   = FILE_OF(move.to),   to_r   = RANK_OF(move.to);
-
+    
+    bool capture =  game.board[move.to] != EMPTY || 
+                    (is_pawn && move.to == game.enpassant);
 
     /************************************************************************************
      * Add entry to move history:                                                       *
@@ -374,9 +442,19 @@ void make_move(Move move) {
     game.board[move.to] = move.piece;
     game.board[move.from] = EMPTY;
     game.enpassant = new_ep;
+    game.halfmove = (is_pawn || capture) ? 0 : game.halfmove + 1;
 
     game.turn = (game.turn == SIDE_WHITE) ? SIDE_BLACK : SIDE_WHITE;
     uint8_t next_color = side_to_color(game.turn);
     game.in_check = is_check(next_color);
     game.status   = game_status(next_color);
+
+    record_position(ply);
+
+    if (game.status == PLAYING){
+        if (game.halfmove >= 100)           game.status = DRAW_FIFTY;
+        else if (insufficient_material())   game.status = DRAW_MATERIAL;
+        else if (is_threefold())            game.status = DRAW_THREEFOLD;
+    }
+
 }
