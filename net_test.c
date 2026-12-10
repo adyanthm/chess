@@ -1,11 +1,21 @@
 #include "net.h"
-#include "synchapi.h"
 #include <stdio.h>
 #include <string.h>
 
 #define PORT 1234
 #define TICK_MS 10
 #define SECONDS(s) ((s) * 1000 / TICK_MS)
+
+#ifdef _WIN32
+  #include <windows.h>
+  static void sleep_ms(unsigned ms) { Sleep(ms); }
+#else
+  #include <time.h>
+  static void sleep_ms(unsigned ms) {
+      struct timespec ts = { ms / 1000, (ms % 1000) * 1000000L };
+      nanosleep(&ts, NULL);
+  }
+#endif
 
 static int run_server(void) {
     if (host_server(PORT) != 0) return 1;
@@ -22,11 +32,11 @@ static int run_server(void) {
             for (int j = 0; j < SECONDS(1); j++) {
                 // keeps polling so that reply gets flushed
                 net_poll();
-                Sleep(TICK_MS);
+                sleep_ms(TICK_MS);
             }
             return 0;
         }
-        Sleep(TICK_MS);
+        sleep_ms(TICK_MS);
     }
     printf("[server] timed out waiting for a message\n");
     return 1;
@@ -40,7 +50,7 @@ static int run_client(const char *ip) {
     /* wait for CONNECT event */
     for (int i = 0; i < SECONDS(5) && net_state() == NET_CONNECTING; i++) {
         net_poll();
-        Sleep(TICK_MS);
+        sleep_ms(TICK_MS);
     }
 
     if (net_state() != NET_CONNECTED) {
@@ -59,7 +69,7 @@ static int run_client(const char *ip) {
             printf("[client] got: %s\n", msg);
             return 0;
         }
-        Sleep(TICK_MS);
+        sleep_ms(TICK_MS);
     }
     printf("[client] no reply\n");
     return 1;
