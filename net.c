@@ -64,6 +64,8 @@ int host_client(void){
 }
 
 int connect_client(const char *ip, unsigned short port){
+    if (!host) return -1;
+
     ENetAddress address;
     memset(&address, 0, sizeof address);
     state = NET_CONNECTING;
@@ -94,6 +96,7 @@ void net_poll(void) {
         case ENET_EVENT_TYPE_CONNECT:
             // Server: a client just connected. Client: our connect succeeded.
             peer = event.peer;
+            has_msg = 0;
             printf("Connected\n");
             state = NET_CONNECTED;
             break;
@@ -112,6 +115,7 @@ void net_poll(void) {
         case ENET_EVENT_TYPE_DISCONNECT:
             printf("Disconnected\n");
             peer = NULL;
+            has_msg = 0;
             state = NET_OFFLINE;
             break;
 
@@ -129,7 +133,7 @@ void net_disconnect(void){
      * (new game, rematch, etc without initializing again).                       
     */
 
-    if (!peer) return;
+    if (!peer || !host) return;
 
     enet_peer_disconnect(peer, 0);
     ENetEvent event;
@@ -183,7 +187,7 @@ int net_send(const char *msg){
 }
 
 int net_recv(char *out, size_t out_size) {
-    if (!has_msg) return 0;
+    if (!has_msg || out_size == 0) return 0;
     strncpy(out, inbox, out_size - 1);
     out[out_size - 1] = '\0';
     has_msg = 0;
