@@ -4,83 +4,95 @@ project(MyGame C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-if(NOT CMAKE_BUILD_TYPE)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE MinSizeRel)
 endif()
 
+option(ENABLE_SANITIZERS "Build with ASan + UBSan (Linux/macOS, GCC/Clang)" OFF)
+
 find_package(raylib REQUIRED)
 
-# ---- Embed the piece sheet PNG as an object file ----
+# ---- Embed the piece sheet PNG as a generated C file (portable) ----
 set(ASSET     "${CMAKE_CURRENT_SOURCE_DIR}/assets/chess_sheet.png")
-set(ASSET_OBJ "${CMAKE_CURRENT_BINARY_DIR}/chess_sheet.o")
+set(ASSET_SRC "${CMAKE_CURRENT_BINARY_DIR}/chess_sheet_png.c")
 
 add_custom_command(
-    OUTPUT "${ASSET_OBJ}"
-    COMMAND "${CMAKE_LINKER}" -r -b binary
-            chess_sheet.png
-            -o "${ASSET_OBJ}"
-    DEPENDS "${ASSET}"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    OUTPUT  "${ASSET_SRC}"
+    COMMAND "${CMAKE_COMMAND}"
+            -DINPUT=${ASSET}
+            -DOUTPUT=${ASSET_SRC}
+            -DNAME=chess_sheet_png
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
+    DEPENDS "${ASSET}" "${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed.cmake"
+    COMMENT "Embedding chess_sheet.png"
 )
 
-set_source_files_properties("${ASSET_OBJ}" PROPERTIES
-    EXTERNAL_OBJECT TRUE
-    GENERATED TRUE
-)
+# ---- Settings shared by every target ----
+function(apply_common_settings tgt)
+    target_include_directories(${tgt} PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 
-# ---- GUI executable (no WIN32 keyword, so we control -mwindows ourselves) ----
+    if(WIN32)
+        target_link_libraries(${tgt} PRIVATE winmm ws2_32)
+    endif()
+
+    if(ENABLE_SANITIZERS AND NOT MINGW AND NOT MSVC)
+        target_compile_options(${tgt} PRIVATE
+            -fsanitize=address,undefined -fno-omit-frame-pointer)
+        target_link_options(${tgt} PRIVATE -fsanitize=address,undefined)
+    endif()
+endfunction()
+
+# ---- Game ----
 add_executable(chess
     renderer.c
     engine.c
     uci.c
     net.c
-    "${ASSET_OBJ}"
+    "${ASSET_SRC}"
 )
+apply_common_settings(chess)
+target_link_libraries(chess PRIVATE raylib)
 
-target_include_directories(chess PRIVATE 
-    "C:/raylib/w64devkit/include"
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
-)
+if(WIN32)
+    target_link_libraries(chess PRIVATE gdi32)
+endif()
 
-target_link_libraries(chess PRIVATE
-    "C:/raylib/w64devkit/lib/libraylib.a"
-    winmm
-    gdi32
-    ws2_32
-)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+        # Debug: console attached, symbols kept, no LTO
+        target_compile_options(chess PRIVATE -O0 -g)
+    else()
+        # Release: small
+        target_compile_options(chess PRIVATE
+            -Os -ffunction-sections -fdata-sections -flto)
+        target_link_options(chess PRIVATE -flto)
 
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    # Debug: console attached, symbols kept, no LTO -> printf/stderr visible
-    target_compile_options(chess PRIVATE -O0 -g)
-else()
-    # Release: small, no console window
-    target_compile_options(chess PRIVATE
-        -Os
-        -ffunction-sections -fdata-sections
-        -fno-asynchronous-unwind-tables -fno-unwind-tables
-        -flto
-    )
-    target_link_options(chess PRIVATE
-        -mwindows
-        -Wl,--gc-sections
-        -flto
-        -s                  # strip symbols
-        -static             # no MinGW DLLs
-    )
+        if(APPLE)
+            target_link_options(chess PRIVATE -Wl,-dead_strip)
+        else()
+            target_link_options(chess PRIVATE -Wl,--gc-sections -s)
+        endif()
+
+        # No console window in release (MinGW only)
+        if(MINGW)
+            target_link_options(chess PRIVATE -mwindows)
+        endif()
+    endif()
+endif()
+
+# Fully static exe (no MinGW DLLs), Windows/MinGW only, any build type
+if(MINGW)
+    target_link_options(chess PRIVATE -static)
 endif()
 
 # ---- Network test (console app, no raylib) ----
 add_executable(nettest net_test.c net.c)
+apply_common_settings(nettest)
 
-target_include_directories(nettest PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
-)
-
-target_compile_options(nettest PRIVATE -O0 -g)
-target_link_options(nettest PRIVATE -static)
-target_link_libraries(nettest PRIVATE winmm ws2_32)
-
-# In Debug we still want a static exe so it runs anywhere
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-    target_link_options(chess PRIVATE -static)
+if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(nettest PRIVATE -O0 -g)
+endif()
+if(MINGW)
+    target_link_options(nettest PRIVATE -static)
 endif()

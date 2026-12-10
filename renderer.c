@@ -21,19 +21,15 @@ static float tile_W, tile_H;
 
 static const int type_to_col[] = {-1, 5, 3, 2, 4, 1, 0};
 
-extern const unsigned char _binary_chess_sheet_png_start[];
-extern const unsigned char _binary_chess_sheet_png_end[];
+extern const unsigned char chess_sheet_png[];
+extern const unsigned int  chess_sheet_png_size;
 
 // animations
 typedef struct { int from, to; uint8_t piece; double start; bool active; } Anim;
 static Anim anim;
 
 static void load_pieces(void) {
-    Image img = LoadImageFromMemory(
-        ".png",
-        _binary_chess_sheet_png_start,
-        (int)(_binary_chess_sheet_png_end - _binary_chess_sheet_png_start)
-    );
+    Image img = LoadImageFromMemory(".png", chess_sheet_png, (int)chess_sheet_png_size);
 
     sheet = LoadTextureFromImage(img);
     UnloadImage(img);
