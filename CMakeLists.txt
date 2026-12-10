@@ -36,12 +36,16 @@ add_executable(chess
     "${ASSET_OBJ}"
 )
 
-target_include_directories(chess PRIVATE "C:/raylib/w64devkit/include")
+target_include_directories(chess PRIVATE 
+    "C:/raylib/w64devkit/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
+)
 
 target_link_libraries(chess PRIVATE
     "C:/raylib/w64devkit/lib/libraylib.a"
     winmm
     gdi32
+    ws2_32
 )
 
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
