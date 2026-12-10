@@ -33,6 +33,7 @@ add_executable(chess
     renderer.c
     engine.c
     uci.c
+    net.c
     "${ASSET_OBJ}"
 )
 
@@ -67,6 +68,17 @@ else()
         -static             # no MinGW DLLs
     )
 endif()
+
+# ---- Network test (console app, no raylib) ----
+add_executable(nettest net_test.c net.c)
+
+target_include_directories(nettest PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party"
+)
+
+target_compile_options(nettest PRIVATE -O0 -g)
+target_link_options(nettest PRIVATE -static)
+target_link_libraries(nettest PRIVATE winmm ws2_32)
 
 # In Debug we still want a static exe so it runs anywhere
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
