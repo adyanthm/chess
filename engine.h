@@ -121,6 +121,7 @@ void make_move(Move move);
 GameStatus game_status(uint8_t color);
 extern const uint8_t promo_types[4];
 bool is_promotion_move(int from, int to);
+void reset_game(void);
 
 typedef struct { Move move; uint8_t promo; } MoveEntry;   // promo = 0 or piece type
 extern MoveEntry history[MAX_PLY];

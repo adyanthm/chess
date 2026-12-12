@@ -10,7 +10,13 @@ endif()
 
 option(ENABLE_SANITIZERS "Build with ASan + UBSan (Linux/macOS, GCC/Clang)" OFF)
 
-find_package(raylib REQUIRED)
+include(FetchContent)
+FetchContent_Declare(raylib
+    GIT_REPOSITORY https://github.com/raysan5/raylib.git
+    GIT_TAG 5.5
+    GIT_SHALLOW TRUE
+    GIT_PROGRESS TRUE)
+FetchContent_MakeAvailable(raylib)
 
 # ---- Embed the piece sheet PNG as a generated C file (portable) ----
 set(ASSET     "${CMAKE_CURRENT_SOURCE_DIR}/assets/chess_sheet.png")
@@ -45,7 +51,8 @@ endfunction()
 
 # ---- Game ----
 add_executable(chess
-    renderer.c
+    main.c
+    game.c
     engine.c
     uci.c
     net.c

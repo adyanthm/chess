@@ -1,6 +1,8 @@
-#include <raylib.h>
-#include "engine.h"
 #include "themes.h"
+#include <stdbool.h>
+#include "game.h"
+#include "uci.h"
+#include "net.h"
 
 #define ANIM_TIME 0.20 // in seconds
 
@@ -16,19 +18,22 @@ static int legal_move_count = 0;
 static bool promoting = false;
 static Move pending_move;
 
-static Texture2D sheet;
-static float tile_W, tile_H;
-
-static const int type_to_col[] = {-1, 5, 3, 2, 4, 1, 0};
-
-extern const unsigned char chess_sheet_png[];
-extern const unsigned int  chess_sheet_png_size;
+static bool online = false;
+static Side my_side = SIDE_WHITE;
+static bool flipped(void) { return online && my_side == SIDE_BLACK; }
 
 // animations
 typedef struct { int from, to; uint8_t piece; double start; bool active; } Anim;
 static Anim anim;
 
-static void load_pieces(void) {
+static Texture2D sheet;
+static float tile_W, tile_H;
+static const int type_to_col[] = {-1, 5, 3, 2, 4, 1, 0};
+
+extern const unsigned char chess_sheet_png[];
+extern const unsigned int  chess_sheet_png_size;
+
+void load_pieces(void) {
     Image img = LoadImageFromMemory(".png", chess_sheet_png, (int)chess_sheet_png_size);
 
     sheet = LoadTextureFromImage(img);
@@ -45,7 +50,8 @@ static int mouse_to_square(Vector2 mouse) {
     if (mouse.x < ORIGIN || mouse.y < ORIGIN) return -1;
     int f = (mouse.x - ORIGIN) / TILE_SIZE;
     int r = (mouse.y - ORIGIN) / TILE_SIZE;
-    return in_bounds(f, r) ? SQ(f, r) : -1;
+    if (!in_bounds(f, r)) return -1;
+    return flipped() ? 63 - SQ(f, r) : SQ(f, r);
 }
 
 static void clear_selection(void) {
@@ -72,7 +78,10 @@ static void draw_piece(uint8_t piece, int x, int y, int size) {
     DrawTexturePro(sheet, src, dst, (Vector2){ 0, 0 }, 0.0f, WHITE);
 }
 
+void unload_pieces(void) { UnloadTexture(sheet); }
+
 static Vector2 idxtovec(int idx) {
+    if (flipped()) idx = 63 - idx;
     return (Vector2){
         ORIGIN + FILE_OF(idx) * TILE_SIZE,
         ORIGIN + RANK_OF(idx) * TILE_SIZE
@@ -193,17 +202,21 @@ static void draw_promotion(void) {
 }
 
 
-static void handle_mouse(void) {
-    if (game.status != PLAYING) return;
+static bool handle_mouse() {
+    /* 
+     *  if move done -> returns true
+     *  no move done -> returns false
+    */
+    if (game.status != PLAYING) return false;
 
     // picker open: it takes all input, the board is blocked
     if (promoting) {
         if (IsKeyPressed(KEY_ESCAPE)) {
             promoting = false;
             clear_selection();
-            return;
+            return false;
         }
-        if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
+        if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
 
         Vector2 mouse = GetMousePosition();
 
@@ -213,17 +226,17 @@ static void handle_mouse(void) {
                 play_move(pending_move);
                 promoting = false;
                 clear_selection();
-                return;
+                return true;
             }
         }
 
         // clicked outside the picker: cancel
         promoting = false;
         clear_selection();
-        return;
+        return false;
     }
 
-    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return;
+    if (!IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return false;
 
     int clicked = mouse_to_square(GetMousePosition());
 
@@ -239,12 +252,40 @@ static void handle_mouse(void) {
         } else {
             play_move(move);
             clear_selection();
+            return true;
         }
     } else if (clicked >= 0 && is_turn_piece(game.board[clicked])) {
         selected_square = clicked;
         legal_move_count = legal_moves_from(clicked, legal_moves);
     } else {
         clear_selection();
+    }
+    return false;
+}
+
+static void update_local_player(void) {
+    // sends move to player if player has done a move.
+    if (!handle_mouse()) return;
+    char out[6];
+    move_to_uci(history[ply - 1], out);
+    net_send(out);
+}
+
+static void update_remote_player(void){
+    char msg[256];
+    if (!net_recv(msg, sizeof(msg))) return;
+
+    Move m;
+    if (!uci_to_move(msg, &m) || !is_turn_piece(game.board[m.from])) return;
+
+    int targets[64];
+    int n = legal_moves_from(m.from, targets);
+    for (int i = 0; i < n; i++) {
+        if (targets[i] == m.to) {
+            clear_selection();
+            play_move(m);
+            return;
+        }
     }
 }
 
@@ -293,33 +334,34 @@ static void draw_status(void) {
     DrawText(msg, 50, 10, 30, RAYWHITE);
 }
 
-int main(void){
-    const int width = 900;
-    const int height = 900;
+static void start(bool is_online, Side side) {
+    reset_game();
+    clear_selection();
+    promoting = false;
+    anim.active = false;
+    online = is_online;
+    my_side = side;
+}
 
-    SetTraceLogLevel(LOG_NONE);
-    InitWindow(width, height, "Chess");
-    load_pieces();
-    SetExitKey(KEY_NULL);
+void start_local(void) { 
+    start(false, SIDE_WHITE); 
+}
+void start_online(Side side) {
+    start(true, side); 
+}
 
-    SetTargetFPS(60); // 60 fps since animations.
+void game_frame(void) {
+    handle_keys();
 
-    while (!WindowShouldClose()) {
-        handle_keys();
-        handle_mouse();
-        BeginDrawing();
-        ClearBackground(theme->bg);
-        draw_squares();
-        draw_check_highlight();
-        draw_selection();
-        draw_move_indicators();
-        draw_pieces();
-        draw_promotion();
-        draw_status();
-        EndDrawing();
-    }
+    if (online) update_remote_player();
+    if (!online || game.turn == my_side) update_local_player();
 
-    UnloadTexture(sheet);
-    CloseWindow();
-    return 0;
+    ClearBackground(theme->bg); 
+    draw_squares();
+    draw_check_highlight();
+    draw_selection();
+    draw_move_indicators();
+    draw_pieces();
+    draw_promotion();
+    draw_status();
 }

@@ -38,6 +38,15 @@ typedef struct {
 
 static Position pos_history[MAX_PLY + 1]; // pos_history[i] = position after `i` plies.
 
+void reset_game(void) {
+    static GameState start;
+    static bool saved = false;
+    // first call happens before any move, so `game` is still the start position
+    if (!saved) { start = game; saved = true; }
+    game = start;
+    ply = 0;
+}
+
 static int effective_ep(void) {
     if (game.enpassant < 0) return -1;
     int f = FILE_OF(game.enpassant), r = RANK_OF(game.enpassant);
