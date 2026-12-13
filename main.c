@@ -54,14 +54,24 @@ static void menu_screen(void) {
     text_center(status, 650, 22, ORANGE);
 }
 
-static void edit_ip(void) {
+static void add_ip_char(int c) {
     size_t len = strlen(ip);
-    for (int c = GetCharPressed(); c > 0; c = GetCharPressed()) {
-        if (c > ' ' && c < 127 && len < sizeof ip - 1) {
-            ip[len++] = (char)c;
-            ip[len] = '\0';
-        }
+    if (c > ' ' && c < 127 && c != '[' && c != ']' && len < sizeof ip - 1) {
+        ip[len] = (char)c;
+        ip[len + 1] = '\0';
     }
+}
+
+static void edit_ip(void) {
+    for (int c = GetCharPressed(); c > 0; c = GetCharPressed())
+        add_ip_char(c);
+
+    if (IsKeyDown(KEY_LEFT_CONTROL) && IsKeyPressed(KEY_V)) {
+        const char *clip = GetClipboardText();
+        for (; clip && *clip; clip++) add_ip_char((unsigned char)*clip);
+    }
+
+    size_t len = strlen(ip);
     if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) && len > 0)
         ip[len - 1] = '\0';
 }
@@ -72,10 +82,13 @@ static void join_screen(void) {
     text_center("Join a game", 200, 50, RAYWHITE);
     text_center("Host's IP address", 290, 22, GRAY);
 
+    int fs = 30;
+    while (fs > 12 && MeasureText(ip, fs) > 460) fs--;
+
     DrawRectangle(200, 325, 500, 70, RAYWHITE);
-    DrawText(ip, 220, 345, 30, BLACK);
+    DrawText(ip, 220, 360 - fs / 2, fs, BLACK);
     if ((int)(GetTime() * 2) % 2 == 0)
-        DrawRectangle(224 + MeasureText(ip, 30), 343, 3, 34, BLACK);
+        DrawRectangle(224 + MeasureText(ip, fs), 360 - fs / 2, 3, fs, BLACK);
 
     bool connect = button("Connect", 430) || IsKeyPressed(KEY_ENTER);
     bool back    = button("Back", 530)    || IsKeyPressed(KEY_ESCAPE);
@@ -97,7 +110,7 @@ static void join_screen(void) {
 }
 
 static void connecting_screen(void) {
-    text_center(TextFormat("Connecting to %s", ip), 300, 30, RAYWHITE);
+    text_center(TextFormat("Connecting to %s", ip), 300, 20, RAYWHITE);
     bool cancel = button("Cancel", 430) || IsKeyPressed(KEY_ESCAPE);
 
     char msg[128];
@@ -117,7 +130,7 @@ static void host_screen(void) {
     const char *dots[] = { "", ".", "..", "..." };
     text_center(TextFormat("Waiting for opponent%s", dots[(int)(GetTime() * 2) % 4]),
                 280, 36, RAYWHITE);
-    text_center("Share your IP address with them (port 1234)", 350, 22, GRAY);
+    text_center("Share your IPv4 or IPv6 address with them (port 1234)", 350, 22, GRAY);
     bool cancel = button("Cancel", 430) || IsKeyPressed(KEY_ESCAPE);
 
     if (cancel) {
