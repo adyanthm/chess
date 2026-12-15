@@ -193,3 +193,24 @@ int net_recv(char *out, size_t out_size) {
     has_msg = 0;
     return 1;
 }
+
+int net_local_ip(char *out, size_t size) {
+    ENetSocket s = enet_socket_create(ENET_SOCKET_TYPE_DATAGRAM);
+    if (s == ENET_SOCKET_NULL) return 0;
+    enet_socket_set_option(s, ENET_SOCKOPT_IPV6_V6ONLY, 0);
+
+    ENetAddress to = {0}, me = {0};
+    to.port = 53;
+    char ip[64];
+    int ok = enet_address_set_host(&to, "2001:4860:4860::8888") == 0 &&
+             enet_socket_connect(s, &to) == 0 &&   // sends nothing for UDP
+             enet_socket_get_address(s, &me) == 0 &&
+             enet_address_get_host_ip_new(&me, ip, sizeof ip) == 0;
+    enet_socket_destroy(s);
+    if (!ok) return 0;
+
+    // IPv4 may come back as "::ffff:192.168.1.5"
+    const char *p = strncmp(ip, "::ffff:", 7) == 0 ? ip + 7 : ip;
+    snprintf(out, size, "%s", p);
+    return 1;
+}

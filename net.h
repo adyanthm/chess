@@ -22,4 +22,6 @@ int         net_recv(char *out, size_t out_size); // returns 1 if msg was copied
 
 NetState    net_state(void);
 
+int net_local_ip(char *out, size_t size); // return ipv6 address of user
+
 #endif

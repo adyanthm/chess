@@ -12,6 +12,9 @@ static Screen screen = SCREEN_MENU;
 static char ip[64] = "127.0.0.1";
 static const char *status = "";
 static double connect_started;
+static char my_addr[64];   // empty until looked up
+
+const char *dots[] = { "", ".", "..", "..." };
 
 /* ----- WIDGETS ----- */
 
@@ -110,7 +113,7 @@ static void join_screen(void) {
 }
 
 static void connecting_screen(void) {
-    text_center(TextFormat("Connecting to %s", ip), 300, 20, RAYWHITE);
+    text_center(TextFormat("Connecting to %s%s", ip, dots[(int)(GetTime() * 2) % 4]), 300, 36, RAYWHITE);
     bool cancel = button("Cancel", 430) || IsKeyPressed(KEY_ESCAPE);
 
     char msg[128];
@@ -127,10 +130,22 @@ static void connecting_screen(void) {
 }
 
 static void host_screen(void) {
-    const char *dots[] = { "", ".", "..", "..." };
+
+    if (my_addr[0] == '\0')
+        net_local_ip(my_addr, sizeof my_addr);
+
     text_center(TextFormat("Waiting for opponent%s", dots[(int)(GetTime() * 2) % 4]),
                 280, 36, RAYWHITE);
-    text_center("Share your IPv4 or IPv6 address with them (port 1234)", 350, 22, GRAY);
+    text_center("Share your IPv4 or IPv6 address with them.", 350, 25, GRAY);
+
+    int w = MeasureText(my_addr, 25);
+    Rectangle r = { (WIN - w) / 2, 385, w, 20 };
+    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
+    DrawText(my_addr, r.x, r.y, 25, hover ? DARKBLUE : DARKGRAY);
+
+    if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+        SetClipboardText(my_addr);
+
     bool cancel = button("Cancel", 430) || IsKeyPressed(KEY_ESCAPE);
 
     if (cancel) {
