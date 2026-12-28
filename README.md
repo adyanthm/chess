@@ -4,6 +4,10 @@ A lightweight, cross-platform chess game written in C with Raylib and ENet. You 
 
 Because it supports **IPv6**, direct peer-to-peer hosting works even if you're behind CGNAT.
 
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/30ccaf82-7d90-464f-b695-17ef15c62361" alt="Gameplay demo" width="700" />
+</p>
+
 ## Features
 
 - **Cross-platform:** Builds and works with no issues on Windows, Linux, and macOS.
@@ -40,7 +44,7 @@ cmake -B build -DCMAKE_BUILD_TYPE=MinSizeRel
 cmake --build build --config MinSizeRel
 ```
 
-The executable will be at build/chess (or build/chess.exe on Windows). CMake also buildsa small console utility called nettest for testing networking without the GUI.
+The executable will be at build/chess (or build/chess.exe on Windows). CMake also builds a small console utility called nettest for testing networking without the GUI.
 
 ## Debug Build & Sanitizers
 
